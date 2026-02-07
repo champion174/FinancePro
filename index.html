@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinancePro - Open Source Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body{font-family:'Inter',sans-serif}
+        .loader{border:3px solid #f3f3f3;border-top:3px solid #4f46e5;border-radius:50%;width:20px;height:20px;animation:spin 1s linear infinite}
+        @keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+        .tab-active { border-bottom: 2px solid #4f46e5; color: #4f46e5; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 min-h-screen flex flex-col">
+
+    <nav class="bg-white shadow-sm sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center">
+                    <i class="fas fa-chart-pie text-indigo-600 text-2xl mr-2"></i>
+                    <span class="font-bold text-xl tracking-tight text-gray-900">Finance<span class="text-indigo-600">Pro</span></span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button onclick="toggleSettings()" class="text-gray-500 hover:text-indigo-600 transition">
+                        <i class="fas fa-cog text-xl"></i>
+                    </button>
+                    <button onclick="exportPDF()" class="bg-gray-900 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-800 transition">
+                        <i class="fas fa-download mr-2"></i> PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div id="setupOverlay" class="fixed inset-0 bg-gray-900 z-50 flex flex-col items-center justify-center text-white hidden">
+        <div class="text-center max-w-md px-6">
+            <i class="fas fa-lock text-5xl mb-6 text-indigo-400"></i>
+            <h1 class="text-3xl font-bold mb-2">Welcome to FinancePro</h1>
+            <p class="text-gray-400 mb-8">Your data is yours. To get started, paste your Google Web App URL. Only your browser will remember this.</p>
+            <input type="text" id="setupUrl" placeholder="https://script.google.com/macros/s/..." class="w-full text-gray-900 px-4 py-3 rounded-md mb-4 focus:outline-none focus:ring-4 focus:ring-indigo-500">
+            <button onclick="saveSetup()" class="w-full bg-indigo-600 hover:bg-indigo-700 py-3 rounded-md font-bold transition">Connect Data</button>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 m-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold">App Customization</h2>
+                <button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-900"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Google Sheet Connection</label>
+                <div class="flex">
+                    <input type="text" id="settingsUrl" class="flex-1 border border-gray-300 rounded-l-md px-3 py-2 text-sm bg-gray-50" readonly>
+                    <button onclick="disconnect()" class="bg-red-100 text-red-600 px-3 rounded-r-md text-sm font-bold hover:bg-red-200">Disconnect</button>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-2">My Accounts</label>
+                <div class="flex gap-2 mb-2">
+                    <input type="text" id="newAccountName" placeholder="e.g. HDFC Bank" class="flex-1 border rounded-md px-3 py-2 text-sm">
+                    <button onclick="addItem('accounts', 'newAccountName')" class="bg-indigo-600 text-white px-4 rounded-md"><i class="fas fa-plus"></i></button>
+                </div>
+                <div id="settingsAccountList" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Expense Categories</label>
+                <div class="flex gap-2 mb-2">
+                    <input type="text" id="newCatName" placeholder="e.g. Gym" class="flex-1 border rounded-md px-3 py-2 text-sm">
+                    <button onclick="addItem('categories', 'newCatName')" class="bg-indigo-600 text-white px-4 rounded-md"><i class="fas fa-plus"></i></button>
+                </div>
+                <div id="settingsCatList" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <button onclick="toggleSettings()" class="w-full bg-gray-100 hover:bg-gray-200 py-2 rounded-md font-bold text-gray-700">Done</button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
+        
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-white rounded-xl shadow-sm p-5 border-l-4 border-indigo-500">
+                <div class="text-gray-500 text-xs font-bold uppercase">Net Worth</div>
+                <div class="text-2xl font-bold mt-1" id="disp_net_balance">₹0</div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 border-l-4 border-red-500">
+                <div class="text-gray-500 text-xs font-bold uppercase">Credit Card Bill</div>
+                <div class="text-2xl font-bold mt-1 text-red-600" id="disp_cc_due">₹0</div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 border-l-4 border-green-500">
+                <div class="text-gray-500 text-xs font-bold uppercase">I Will Get Back</div>
+                <div class="text-2xl font-bold mt-1 text-green-600" id="disp_receivable">₹0</div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 border-l-4 border-yellow-500">
+                <div class="text-gray-500 text-xs font-bold uppercase">I Have to Pay</div>
+                <div class="text-2xl font-bold mt-1 text-yellow-600" id="disp_payable">₹0</div>
+            </div>
+        </div>
+
+        <h3 class="text-sm font-bold text-gray-500 uppercase mb-3">Accounts Overview</h3>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8" id="accountCards"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-xl shadow-sm p-6 relative sticky top-24">
+                    <div id="formLoader" class="absolute inset-0 bg-white/80 z-10 flex items-center justify-center hidden">
+                        <div class="loader"></div>
+                    </div>
+                    <h2 class="text-lg font-bold text-gray-900 mb-4">Add Transaction</h2>
+                    <form id="txnForm" class="space-y-4">
+                        <select id="type" class="w-full border border-gray-300 rounded-md p-2 bg-gray-50" onchange="toggleFields()">
+                            <option value="expense">Expense</option>
+                            <option value="income">Income</option>
+                            <option value="transfer">Transfer</option>
+                            <option value="lent">Lend to Friend</option>
+                            <option value="repayment_received">Friend Returned</option>
+                            <option value="borrowed">Borrow Money</option>
+                            <option value="repayment_paid">Repay Loan</option>
+                        </select>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="date" id="date" class="border p-2 rounded-md w-full" required>
+                            <input type="number" id="amount" placeholder="₹ Amount" class="border p-2 rounded-md w-full" required>
+                        </div>
+                        <div class="grid grid-cols-1 gap-2">
+                            <select id="accountSelect" class="border p-2 rounded-md w-full bg-white"></select>
+                            <div id="toAccountWrapper" class="hidden">
+                                <label class="text-xs text-gray-500 block mb-1 mt-1">Transfer To:</label>
+                                <select id="toAccountSelect" class="border p-2 rounded-md w-full bg-white"></select>
+                            </div>
+                        </div>
+                        <input type="text" id="description" placeholder="Description" class="w-full border p-2 rounded-md" required>
+                        <div id="personField" class="hidden">
+                            <input type="text" id="person" placeholder="Person Name" class="w-full border p-2 rounded-md bg-green-50">
+                        </div>
+                        <select id="categorySelect" class="w-full border p-2 rounded-md bg-white"></select>
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md transition shadow-md">Save</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden min-h-[500px]">
+                    <div class="flex border-b border-gray-100">
+                        <button onclick="switchTab('history')" id="tab-history" class="flex-1 py-4 text-center font-bold text-gray-500 hover:bg-gray-50 tab-active">History</button>
+                        <button onclick="switchTab('visuals')" id="tab-visuals" class="flex-1 py-4 text-center font-bold text-gray-500 hover:bg-gray-50">Visuals</button>
+                    </div>
+
+                    <div id="view-history" class="p-0">
+                        <div class="p-4 flex justify-between items-center bg-gray-50">
+                            <span class="text-xs text-gray-500 font-bold uppercase">Recent Transactions</span>
+                            <button onclick="fetchData()" class="text-indigo-600 text-sm hover:underline"><i class="fas fa-sync-alt"></i> Refresh</button>
+                        </div>
+                        <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50 sticky top-0">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Desc</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Acct</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Amt</th>
+                                        <th class="px-4 py-3"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200" id="txnTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="view-visuals" class="hidden p-8">
+                        <h3 class="text-center font-bold text-gray-700 mb-4">Expense Distribution</h3>
+                        <div class="h-64 relative">
+                            <canvas id="expenseChart"></canvas>
+                        </div>
+                        <div id="visualLegend" class="mt-6 flex flex-wrap justify-center gap-4"></div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION DEFAULTS ---
+        const DEFAULT_ACCOUNTS = ['KBL', 'SBI', 'DCB', 'Credit Card', 'Cash'];
+        const DEFAULT_CATS = ['Food', 'Shopping', 'Travel', 'Bills', 'Rent', 'Education', 'Transfer', 'Other'];
+
+        // --- STATE ---
+        let state = {
+            url: localStorage.getItem('sheet_api_url') || '',
+            accounts: JSON.parse(localStorage.getItem('my_accounts')) || DEFAULT_ACCOUNTS,
+            categories: JSON.parse(localStorage.getItem('my_categories')) || DEFAULT_CATS,
+            transactions: []
+        };
+        let chartInstance = null;
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!state.url) {
+                document.getElementById('setupOverlay').classList.remove('hidden');
+            } else {
+                initApp();
+            }
+        });
+
+        function saveSetup() {
+            const url = document.getElementById('setupUrl').value.trim();
+            if(!url) return alert("Please enter a URL");
+            localStorage.setItem('sheet_api_url', url);
+            state.url = url;
+            document.getElementById('setupOverlay').classList.add('hidden');
+            initApp();
+        }
+
+        function disconnect() {
+            if(confirm("Disconnect? This will only remove the link from this browser.")) {
+                localStorage.removeItem('sheet_api_url');
+                location.reload();
+            }
+        }
+
+        function initApp() {
+            document.getElementById('date').valueAsDate = new Date();
+            document.getElementById('settingsUrl').value = state.url;
+            populateDropdowns();
+            renderSettingsLists();
+            fetchData();
+        }
+
+        // --- CUSTOMIZATION LOGIC ---
+        function populateDropdowns() {
+            const accSelect = document.getElementById('accountSelect');
+            const toAccSelect = document.getElementById('toAccountSelect');
+            const catSelect = document.getElementById('categorySelect');
+            
+            accSelect.innerHTML = ''; toAccSelect.innerHTML = ''; catSelect.innerHTML = '';
+
+            state.accounts.forEach(acc => {
+                accSelect.add(new Option(acc, acc));
+                toAccSelect.add(new Option(acc, acc));
+            });
+            
+            state.categories.forEach(cat => {
+                catSelect.add(new Option(cat, cat));
+            });
+        }
+
+        function addItem(type, inputId) {
+            const val = document.getElementById(inputId).value.trim();
+            if(!val) return;
+            if(state[type].includes(val)) return alert("Already exists");
+            
+            state[type].push(val);
+            localStorage.setItem(type === 'accounts' ? 'my_accounts' : 'my_categories', JSON.stringify(state[type]));
+            
+            document.getElementById(inputId).value = '';
+            populateDropdowns();
+            renderSettingsLists();
+            render(); // Re-render dashboard in case accounts changed
+        }
+
+        function deleteItem(type, val) {
+            if(!confirm(`Remove ${val}? Transactions will remain, but you won't see it in dropdowns.`)) return;
+            state[type] = state[type].filter(item => item !== val);
+            localStorage.setItem(type === 'accounts' ? 'my_accounts' : 'my_categories', JSON.stringify(state[type]));
+            populateDropdowns();
+            renderSettingsLists();
+            render();
+        }
+
+        function renderSettingsLists() {
+            const accList = document.getElementById('settingsAccountList');
+            const catList = document.getElementById('settingsCatList');
+            
+            accList.innerHTML = state.accounts.map(a => 
+                `<span class="bg-gray-100 px-2 py-1 rounded text-sm flex items-center gap-2">${a} <button onclick="deleteItem('accounts', '${a}')" class="text-red-500 hover:text-red-700">&times;</button></span>`
+            ).join('');
+
+            catList.innerHTML = state.categories.map(c => 
+                `<span class="bg-gray-100 px-2 py-1 rounded text-sm flex items-center gap-2">${c} <button onclick="deleteItem('categories', '${c}')" class="text-red-500 hover:text-red-700">&times;</button></span>`
+            ).join('');
+        }
+
+        // --- CORE LOGIC ---
+        window.toggleSettings = () => {
+            document.getElementById('settingsModal').classList.toggle('hidden');
+        };
+
+        window.toggleFields = () => {
+            const type = document.getElementById('type').value;
+            const personField = document.getElementById('personField');
+            const toWrap = document.getElementById('toAccountWrapper');
+            const catSelect = document.getElementById('categorySelect');
+
+            // Toggle Person
+            if (['lent', 'borrowed', 'repayment_received', 'repayment_paid'].includes(type)) {
+                personField.classList.remove('hidden');
+            } else {
+                personField.classList.add('hidden');
+            }
+
+            // Toggle Transfer
+            if (type === 'transfer') {
+                toWrap.classList.remove('hidden');
+                catSelect.value = 'Transfer';
+                // Add Transfer if missing
+                if(!state.categories.includes('Transfer')) {
+                   catSelect.add(new Option('Transfer', 'Transfer')); 
+                   catSelect.value = 'Transfer';
+                }
+            } else {
+                toWrap.classList.add('hidden');
+            }
+        };
+
+        window.switchTab = (tab) => {
+            document.querySelectorAll('[id^="view-"]').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.remove('tab-active'));
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+            if(tab === 'visuals') renderChart();
+        };
+
+        // --- API & DATA ---
+        async function fetchData() {
+            const btn = document.querySelector('.fa-sync-alt');
+            btn.classList.add('fa-spin');
+            try {
+                const res = await fetch(state.url);
+                const data = await res.json();
+                state.transactions = data.sort((a,b) => new Date(b.date) - new Date(a.date));
+                render();
+            } catch (err) {
+                console.error(err);
+                alert("Error fetching data. Check URL in settings.");
+            } finally {
+                btn.classList.remove('fa-spin');
+            }
+        }
+
+        async function postData(payload) {
+            document.getElementById('formLoader').classList.remove('hidden');
+            try {
+                await fetch(state.url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                setTimeout(fetchData, 1500);
+            } catch (err) {
+                alert("Save failed");
+            } finally {
+                document.getElementById('formLoader').classList.add('hidden');
+            }
+        }
+
+        document.getElementById('txnForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const txn = {
+                action: "add",
+                id: Date.now(),
+                date: document.getElementById('date').value,
+                type: document.getElementById('type').value,
+                amount: parseFloat(document.getElementById('amount').value),
+                account: document.getElementById('accountSelect').value,
+                to_account: document.getElementById('toAccountSelect').value,
+                description: document.getElementById('description').value,
+                category: document.getElementById('categorySelect').value,
+                person: document.getElementById('person').value
+            };
+            await postData(txn);
+            e.target.reset();
+            document.getElementById('date').valueAsDate = new Date();
+            initApp(); // Reset dropdowns
+            toggleFields();
+        });
+
+        window.deleteTxn = async (id) => {
+            if(!confirm("Delete?")) return;
+            state.transactions = state.transactions.filter(t => t.id != id);
+            render();
+            await postData({ action: "delete", id: id });
+        };
+
+        // --- RENDER ---
+        function render() {
+            // 1. Calc Balances
+            let balances = {}; 
+            // Init with 0 for all active accounts
+            state.accounts.forEach(acc => balances[acc] = 0);
+
+            let net = 0, cc_due = 0, receivable = 0, payable = 0;
+
+            state.transactions.forEach(t => {
+                const amt = parseFloat(t.amount) || 0;
+                const type = t.type ? t.type.toLowerCase() : '';
+                const acct = t.account;
+
+                // Create key if missing (for legacy data)
+                if(acct && balances[acct] === undefined) balances[acct] = 0;
+                if(t.to_account && balances[t.to_account] === undefined) balances[t.to_account] = 0;
+
+                if(type === 'income') { balances[acct] += amt; net += amt; }
+                else if(type === 'expense') { 
+                    balances[acct] -= amt; net -= amt; 
+                    if(acct === 'Credit Card' || acct.includes('Credit')) cc_due += amt; 
+                }
+                else if(type === 'transfer') { balances[acct] -= amt; balances[t.to_account] += amt; }
+                else if(type === 'lent') { balances[acct] -= amt; net -= amt; receivable += amt; }
+                else if(type === 'repayment_received') { balances[acct] += amt; net += amt; receivable -= amt; }
+                else if(type === 'borrowed') { balances[acct] += amt; net += amt; payable += amt; }
+                else if(type === 'repayment_paid') { balances[acct] -= amt; net -= amt; payable -= amt; }
+            });
+
+            // 2. Update Header
+            document.getElementById('disp_net_balance').innerText = `₹${net.toLocaleString()}`;
+            document.getElementById('disp_cc_due').innerText = `₹${cc_due.toLocaleString()}`;
+            document.getElementById('disp_receivable').innerText = `₹${receivable.toLocaleString()}`;
+            document.getElementById('disp_payable').innerText = `₹${payable.toLocaleString()}`;
+
+            // 3. Update Account Cards
+            const cardGrid = document.getElementById('accountCards');
+            cardGrid.innerHTML = '';
+            
+            // Prioritize Active Accounts, then others found in history
+            let allAccs = new Set([...state.accounts, ...Object.keys(balances)]);
+            
+            allAccs.forEach(acc => {
+                const val = balances[acc] || 0;
+                // Simple color logic
+                let color = 'border-gray-300';
+                if(acc.includes('Credit')) color = 'border-red-500';
+                else if(val < 0) color = 'border-orange-500'; 
+                else if(val > 0) color = 'border-blue-500';
+
+                // Only show if it's in user list OR has non-zero balance
+                if(state.accounts.includes(acc) || val !== 0) {
+                    cardGrid.innerHTML += `
+                        <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 ${color}">
+                            <div class="text-xs text-gray-500 uppercase font-bold truncate">${acc}</div>
+                            <div class="text-lg font-bold mt-1">₹${val.toLocaleString()}</div>
+                        </div>`;
+                }
+            });
+
+            // 4. Update Table
+            const tbody = document.getElementById('txnTableBody');
+            tbody.innerHTML = '';
+            state.transactions.forEach(t => {
+                let color = 'text-gray-900';
+                let sign = '';
+                const type = t.type ? t.type.toLowerCase() : '';
+
+                if(['expense', 'lent', 'repayment_paid'].includes(type)) { color = 'text-red-600'; sign = '-'; }
+                else if(['income', 'borrowed', 'repayment_received'].includes(type)) { color = 'text-green-600'; sign = '+'; }
+                else if(type === 'transfer') { color = 'text-blue-600'; }
+
+                let desc = t.description || 'No Desc';
+                if(type === 'transfer') desc = `${desc} (${t.account} &rarr; ${t.to_account})`;
+                else if(t.person) desc = `${desc} (${t.person})`;
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.date.replace("'","")}</td>
+                        <td class="px-6 py-4 text-sm text-gray-900">${desc}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.account}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${color}">${sign}₹${Number(t.amount).toLocaleString()}</td>
+                        <td class="px-4 py-4 whitespace-nowrap text-right text-sm">
+                            <button onclick="deleteTxn(${t.id})" class="text-gray-300 hover:text-red-600"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            });
+
+            if(document.getElementById('tab-visuals').classList.contains('tab-active')) renderChart();
+        }
+
+        // --- CHART ---
+        function renderChart() {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            
+            // Group expenses by category
+            let catTotals = {};
+            state.transactions.forEach(t => {
+                if(t.type === 'expense') {
+                    const cat = t.category || 'Uncategorized';
+                    catTotals[cat] = (catTotals[cat] || 0) + parseFloat(t.amount);
+                }
+            });
+
+            if(chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(catTotals),
+                    datasets: [{
+                        data: Object.values(catTotals),
+                        backgroundColor: ['#6366F1', '#EC4899', '#10B981', '#F59E0B', '#3B82F6', '#8B5CF6', '#EF4444'],
+                        borderWidth: 0
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        // --- PDF ---
+        window.exportPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("Finance Report", 14, 20);
+            const rows = state.transactions.map(t => {
+                let amt = `Rs. ${t.amount}`;
+                if(['expense', 'transfer'].includes(t.type)) amt = `(Rs. ${t.amount})`;
+                return [t.date.replace("'",""), t.description, t.type, t.category, amt];
+            });
+            doc.autoTable({ startY: 30, head: [['Date', 'Desc', 'Type', 'Category', 'Amount']], body: rows });
+            doc.save('FinanceReport.pdf');
+        };
+    </script>
+</body>
+</html>
