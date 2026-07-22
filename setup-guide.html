@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup Guide - FinancePro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-sm overflow-hidden">
+        <div class="bg-indigo-600 p-6 text-white flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-bold">Database Setup Guide</h1>
+                <p class="text-indigo-200 mt-1">How to connect FinancePro to your personal Google Sheet</p>
+            </div>
+            <i class="fas fa-database text-4xl text-indigo-300"></i>
+        </div>
+
+        <div class="p-6 md:p-8 space-y-8">
+            <!-- Step 1 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">1.</span>Create a New Google Sheet</h2>
+                <ul class="list-disc list-inside text-gray-600 space-y-1 ml-6">
+                    <li>Go to Google Sheets and create a new, blank spreadsheet (you can type <a href="https://sheets.new" target="_blank" class="text-indigo-600 underline">sheets.new</a> in your browser).</li>
+                    <li>Name the spreadsheet something recognizable, like "FinancePro Data".</li>
+                    <li><strong>Note:</strong> You do not need to set up any column headers yourself. The script will automatically create them the first time you save a transaction.</li>
+                </ul>
+            </div>
+
+            <!-- Step 2 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">2.</span>Open the Apps Script Editor</h2>
+                <ul class="list-disc list-inside text-gray-600 space-y-1 ml-6">
+                    <li>In your new Google Sheet, click on <strong>Extensions</strong> in the top menu.</li>
+                    <li>Select <strong>Apps Script</strong> from the dropdown menu. This will open a new tab with a code editor.</li>
+                    <li>Delete any placeholder code (like <code>function myFunction() {}</code>) currently in the editor.</li>
+                </ul>
+            </div>
+
+            <!-- Step 3 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">3.</span>Paste the Database Code</h2>
+                <p class="text-gray-600 mb-3 ml-6">Copy the <code>apps_script.js</code> code below and paste it directly into the Apps Script editor. Click the <strong>Save</strong> icon (the floppy disk) in the toolbar.</p>
+                
+                <div class="ml-6 relative bg-gray-900 rounded-lg p-4">
+                    <button onclick="copyCode()" class="absolute top-2 right-2 bg-white/10 hover:bg-white/20 text-white px-3 py-1 rounded text-sm transition">
+                        <i class="fas fa-copy mr-1"></i> Copy Code
+                    </button>
+                    <pre><code id="scriptCode" class="text-green-400 text-sm overflow-x-auto block">function doGet() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = sheet.getDataRange().getValues();
+  if (data.length === 0) return ContentService.createTextOutput(JSON.stringify([]));
+
+  var headers = data[0].map(function(h) { return h.toString().toLowerCase().trim(); });
+  var rows = data.slice(1);
+  
+  var result = rows.map(function(row) {
+    var obj = {};
+    headers.forEach(function(header, i) {
+      obj[header] = row[i];
+    });
+    return obj;
+  });
+  
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  
+  // === DELETE LOGIC ===
+  if (data.action === "delete") {
+    var rows = sheet.getDataRange().getValues();
+    // Loop through rows to find the matching ID (Column 0)
+    for (var i = 1; i < rows.length; i++) {
+      if (rows[i][0].toString() == data.id.toString()) { 
+        sheet.deleteRow(i + 1); // deleteRow is 1-based
+        return ContentService.createTextOutput(JSON.stringify({status: "deleted"}));
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({status: "error", message: "ID not found"}));
+  }
+
+  // === ADD LOGIC ===
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["id", "date", "type", "category", "amount", "account", "to_account", "description", "person"]);
+  }
+  
+  sheet.appendRow([
+    data.id, 
+    "'" + data.date, 
+    data.type, 
+    data.category, 
+    data.amount, 
+    data.account, 
+    data.to_account || "", 
+    data.description, 
+    data.person || ""
+  ]);
+  
+  return ContentService.createTextOutput(JSON.stringify({status: "success"}));
+}</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 4 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">4.</span>Deploy as a Web App</h2>
+                <ul class="list-disc list-inside text-gray-600 space-y-1 ml-6">
+                    <li>In the top right corner of the Apps Script editor, click the blue <strong>Deploy</strong> button.</li>
+                    <li>Select <strong>New deployment</strong>.</li>
+                    <li>Click the <strong>gear icon</strong> ⚙️ next to "Select type" and choose <strong>Web app</strong>.</li>
+                    <li>Fill out the configuration exactly as follows:
+                        <ul class="list-circle list-inside ml-8 mt-1 text-sm text-gray-500">
+                            <li><strong>Description:</strong> FinancePro Backend</li>
+                            <li><strong>Execute as:</strong> Me (your email)</li>
+                            <li><strong>Who has access:</strong> Anyone <em class="text-red-500">(Crucial: Without this, your app cannot talk to the sheet)</em></li>
+                        </ul>
+                    </li>
+                    <li>Click <strong>Deploy</strong>.</li>
+                </ul>
+            </div>
+
+            <!-- Step 5 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">5.</span>Authorize Permissions</h2>
+                <ul class="list-disc list-inside text-gray-600 space-y-1 ml-6">
+                    <li>Google will ask for permission to let the script access your sheet. Click <strong>Authorize access</strong>.</li>
+                    <li>Select your Google account.</li>
+                    <li>You will see a warning saying "Google hasn't verified this app." Because you just created it, it is safe. Click <strong>Advanced</strong> at the bottom.</li>
+                    <li>Click <strong>Go to Untitled project (unsafe)</strong>.</li>
+                    <li>Click <strong>Allow</strong>.</li>
+                </ul>
+            </div>
+
+            <!-- Step 6 -->
+            <div>
+                <h2 class="text-xl font-bold text-gray-900 mb-2"><span class="text-indigo-600 mr-2">6.</span>Paste Your Link</h2>
+                <ul class="list-disc list-inside text-gray-600 space-y-1 ml-6">
+                    <li>Once deployed, you will be given a <strong>Web app URL</strong>.</li>
+                    <li>Copy that URL, go back to the FinancePro app, and paste it into the setup screen.</li>
+                    <li>You are done! Your personal finance database is live.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function copyCode() {
+            const codeText = document.getElementById('scriptCode').innerText;
+            navigator.clipboard.writeText(codeText).then(() => {
+                const btn = document.querySelector('button');
+                const originalText = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check mr-1"></i> Copied!';
+                btn.classList.add('bg-green-500', 'text-white');
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('bg-green-500', 'text-white');
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
+                alert("Failed to copy code. Please select and copy manually.");
+            });
+        }
+    </script>
+</body>
+</html>
