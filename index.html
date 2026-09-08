@@ -415,7 +415,7 @@
                 if(type === 'income') { balances[acct] += amt; net += amt; }
                 else if(type === 'expense') { 
                     balances[acct] -= amt; net -= amt; 
-                    if(acct === 'Credit Card' || acct.includes('Credit')) cc_due += amt; 
+                     
                 }
                 else if(type === 'transfer') { balances[acct] -= amt; balances[t.to_account] += amt; }
                 else if(type === 'lent') { balances[acct] -= amt; net -= amt; receivable += amt; }
@@ -424,6 +424,12 @@
                 else if(type === 'repayment_paid') { balances[acct] -= amt; net -= amt; payable -= amt; }
             });
 
+            // Calculate CC Due based on outstanding negative balances
+Object.keys(balances).forEach(acc => {
+    if ((acc === 'Credit Card' || acc.includes('Credit')) && balances[acc] < 0) {
+        cc_due += Math.abs(balances[acc]);
+    }
+});
             // 2. Update Header
             document.getElementById('disp_net_balance').innerText = `₹${net.toLocaleString()}`;
             document.getElementById('disp_cc_due').innerText = `₹${cc_due.toLocaleString()}`;
