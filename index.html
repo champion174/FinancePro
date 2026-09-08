@@ -396,101 +396,99 @@
 
         // --- RENDER ---
         function render() {
-            // 1. Calc Balances
-            let balances = {}; 
-            // Init with 0 for all active accounts
-            state.accounts.forEach(acc => balances[acc] = 0);
+    // 1. Calc Balances
+    let balances = {}; 
+    // Init with 0 for all active accounts
+    state.accounts.forEach(acc => balances[acc] = 0);
 
-            let net = 0, cc_due = 0, receivable = 0, payable = 0;
+    let net = 0, cc_due = 0, receivable = 0, payable = 0;
 
-            state.transactions.forEach(t => {
-                const amt = parseFloat(t.amount) || 0;
-                const type = t.type ? t.type.toLowerCase() : '';
-                const acct = t.account;
+    state.transactions.forEach(t => {
+        const amt = parseFloat(t.amount) || 0;
+        const type = t.type ? t.type.toLowerCase() : '';
+        const acct = t.account;
 
-                // Create key if missing (for legacy data)
-                if(acct && balances[acct] === undefined) balances[acct] = 0;
-                if(t.to_account && balances[t.to_account] === undefined) balances[t.to_account] = 0;
+        // Create key if missing (for legacy data)
+        if(acct && balances[acct] === undefined) balances[acct] = 0;
+        if(t.to_account && balances[t.to_account] === undefined) balances[t.to_account] = 0;
 
-                if(type === 'income') { balances[acct] += amt; net += amt; }
-                else if(type === 'expense') { 
-                    balances[acct] -= amt; net -= amt; 
-                     
-                }
-                else if(type === 'transfer') { balances[acct] -= amt; balances[t.to_account] += amt; }
-                else if(type === 'lent') { balances[acct] -= amt; net -= amt; receivable += amt; }
-                else if(type === 'repayment_received') { balances[acct] += amt; net += amt; receivable -= amt; }
-                else if(type === 'borrowed') { balances[acct] += amt; net += amt; payable += amt; }
-                else if(type === 'repayment_paid') { balances[acct] -= amt; net -= amt; payable -= amt; }
-            });
+        if(type === 'income') { balances[acct] += amt; net += amt; }
+        else if(type === 'expense') { balances[acct] -= amt; net -= amt; }
+        else if(type === 'transfer') { balances[acct] -= amt; balances[t.to_account] += amt; }
+        else if(type === 'lent') { balances[acct] -= amt; net -= amt; receivable += amt; }
+        else if(type === 'repayment_received') { balances[acct] += amt; net += amt; receivable -= amt; }
+        else if(type === 'borrowed') { balances[acct] += amt; net += amt; payable += amt; }
+        else if(type === 'repayment_paid') { balances[acct] -= amt; net -= amt; payable -= amt; }
+    });
 
-            // Calculate CC Due based on outstanding negative balances
-Object.keys(balances).forEach(acc => {
-    if ((acc === 'Credit Card' || acc.includes('Credit')) && balances[acc] < 0) {
-        cc_due += Math.abs(balances[acc]);
-    }
-});
-            // 2. Update Header
-            document.getElementById('disp_net_balance').innerText = `₹${net.toLocaleString()}`;
-            document.getElementById('disp_cc_due').innerText = `₹${cc_due.toLocaleString()}`;
-            document.getElementById('disp_receivable').innerText = `₹${receivable.toLocaleString()}`;
-            document.getElementById('disp_payable').innerText = `₹${payable.toLocaleString()}`;
-
-            // 3. Update Account Cards
-            const cardGrid = document.getElementById('accountCards');
-            cardGrid.innerHTML = '';
-            
-            // Prioritize Active Accounts, then others found in history
-            let allAccs = new Set([...state.accounts, ...Object.keys(balances)]);
-            
-            allAccs.forEach(acc => {
-                const val = balances[acc] || 0;
-                // Simple color logic
-                let color = 'border-gray-300';
-                if(acc.includes('Credit')) color = 'border-red-500';
-                else if(val < 0) color = 'border-orange-500'; 
-                else if(val > 0) color = 'border-blue-500';
-
-                // Only show if it's in user list OR has non-zero balance
-                if(state.accounts.includes(acc) || val !== 0) {
-                    cardGrid.innerHTML += `
-                        <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 ${color}">
-                            <div class="text-xs text-gray-500 uppercase font-bold truncate">${acc}</div>
-                            <div class="text-lg font-bold mt-1">₹${val.toLocaleString()}</div>
-                        </div>`;
-                }
-            });
-
-            // 4. Update Table
-            const tbody = document.getElementById('txnTableBody');
-            tbody.innerHTML = '';
-            state.transactions.forEach(t => {
-                let color = 'text-gray-900';
-                let sign = '';
-                const type = t.type ? t.type.toLowerCase() : '';
-
-                if(['expense', 'lent', 'repayment_paid'].includes(type)) { color = 'text-red-600'; sign = '-'; }
-                else if(['income', 'borrowed', 'repayment_received'].includes(type)) { color = 'text-green-600'; sign = '+'; }
-                else if(type === 'transfer') { color = 'text-blue-600'; }
-
-                let desc = t.description || 'No Desc';
-                if(type === 'transfer') desc = `${desc} (${t.account} &rarr; ${t.to_account})`;
-                else if(t.person) desc = `${desc} (${t.person})`;
-
-                tbody.innerHTML += `
-                    <tr>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.date.replace("'","")}</td>
-                        <td class="px-6 py-4 text-sm text-gray-900">${desc}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.account}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${color}">${sign}₹${Number(t.amount).toLocaleString()}</td>
-                        <td class="px-4 py-4 whitespace-nowrap text-right text-sm">
-                            <button onclick="deleteTxn(${t.id})" class="text-gray-300 hover:text-red-600"><i class="fas fa-trash"></i></button>
-                        </td>
-                    </tr>`;
-            });
-
-            if(document.getElementById('tab-visuals').classList.contains('tab-active')) renderChart();
+    // Calculate CC Due based on outstanding negative balances (Case-insensitive)
+    Object.keys(balances).forEach(acc => {
+        if (acc.toLowerCase().includes('credit') && balances[acc] < 0) {
+            cc_due += Math.abs(balances[acc]);
         }
+    });
+
+    // 2. Update Header
+    document.getElementById('disp_net_balance').innerText = `₹${net.toLocaleString()}`;
+    document.getElementById('disp_cc_due').innerText = `₹${cc_due.toLocaleString()}`;
+    document.getElementById('disp_receivable').innerText = `₹${receivable.toLocaleString()}`;
+    document.getElementById('disp_payable').innerText = `₹${payable.toLocaleString()}`;
+
+    // 3. Update Account Cards
+    const cardGrid = document.getElementById('accountCards');
+    cardGrid.innerHTML = '';
+    
+    // Prioritize Active Accounts, then others found in history
+    let allAccs = new Set([...state.accounts, ...Object.keys(balances)]);
+    
+    allAccs.forEach(acc => {
+        const val = balances[acc] || 0;
+        // Simple color logic
+        let color = 'border-gray-300';
+        if(acc.toLowerCase().includes('credit')) color = 'border-red-500';
+        else if(val < 0) color = 'border-orange-500'; 
+        else if(val > 0) color = 'border-blue-500';
+
+        // Only show if it's in user list OR has non-zero balance
+        if(state.accounts.includes(acc) || val !== 0) {
+            cardGrid.innerHTML += `
+                <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 ${color}">
+                    <div class="text-xs text-gray-500 uppercase font-bold truncate">${acc}</div>
+                    <div class="text-lg font-bold mt-1">₹${val.toLocaleString()}</div>
+                </div>`;
+        }
+    });
+
+    // 4. Update Table
+    const tbody = document.getElementById('txnTableBody');
+    tbody.innerHTML = '';
+    state.transactions.forEach(t => {
+        let color = 'text-gray-900';
+        let sign = '';
+        const type = t.type ? t.type.toLowerCase() : '';
+
+        if(['expense', 'lent', 'repayment_paid'].includes(type)) { color = 'text-red-600'; sign = '-'; }
+        else if(['income', 'borrowed', 'repayment_received'].includes(type)) { color = 'text-green-600'; sign = '+'; }
+        else if(type === 'transfer') { color = 'text-blue-600'; }
+
+        let desc = t.description || 'No Desc';
+        if(type === 'transfer') desc = `${desc} (${t.account} &rarr; ${t.to_account})`;
+        else if(t.person) desc = `${desc} (${t.person})`;
+
+        tbody.innerHTML += `
+            <tr>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.date.replace("'","")}</td>
+                <td class="px-6 py-4 text-sm text-gray-900">${desc}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${t.account}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${color}">${sign}₹${Number(t.amount).toLocaleString()}</td>
+                <td class="px-4 py-4 whitespace-nowrap text-right text-sm">
+                    <button onclick="deleteTxn(${t.id})" class="text-gray-300 hover:text-red-600"><i class="fas fa-trash"></i></button>
+                </td>
+            </tr>`;
+    });
+
+    if(document.getElementById('tab-visuals').classList.contains('tab-active')) renderChart();
+}
 
         // --- CHART ---
         function renderChart() {
