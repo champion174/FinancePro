@@ -195,6 +195,7 @@
         // --- CONFIGURATION DEFAULTS ---
         const DEFAULT_ACCOUNTS = ['KBL', 'SBI', 'DCB', 'Credit Card', 'Cash'];
         const DEFAULT_CATS = ['Food', 'Shopping', 'Travel', 'Bills', 'Rent', 'Education', 'Transfer', 'Other'];
+        const CC_LIMITS = { 'Credit Card': 130000 };
 
         // --- STATE ---
         let state = {
@@ -395,7 +396,7 @@
         };
 
         // --- RENDER ---
-        function render() {
+    function render() {
     // 1. Calc Balances
     let balances = {}; 
     // Init with 0 for all active accounts
@@ -422,15 +423,25 @@
     });
 
     // Calculate CC Due based on outstanding negative balances (Case-insensitive)
-    Object.keys(balances).forEach(acc => {
-        if (acc.toLowerCase().includes('credit') && balances[acc] < 0) {
-            cc_due += Math.abs(balances[acc]);
+    let available_credit = 0;
+
+// Calculate CC Due and Available Limit (Case-insensitive)
+Object.keys(balances).forEach(acc => {
+    if (acc.toLowerCase().includes('credit')) {
+        // Add to outstanding bill if negative
+        if (balances[acc] < 0) cc_due += Math.abs(balances[acc]);
+        
+        // Calculate available limit for this specific card
+        const limit = CC_LIMITS[acc] || 0;
+        if (limit > 0) {
+            available_credit += limit - (balances[acc] < 0 ? Math.abs(balances[acc]) : 0);
         }
-    });
+    }
+});
 
     // 2. Update Header
     document.getElementById('disp_net_balance').innerText = `₹${net.toLocaleString()}`;
-    document.getElementById('disp_cc_due').innerText = `₹${cc_due.toLocaleString()}`;
+    document.getElementById('disp_cc_due').innerHTML = `₹${cc_due.toLocaleString()} <div class="text-sm text-gray-400 mt-1 font-normal tracking-normal">Avail: ₹${available_credit.toLocaleString()}</div>`;
     document.getElementById('disp_receivable').innerText = `₹${receivable.toLocaleString()}`;
     document.getElementById('disp_payable').innerText = `₹${payable.toLocaleString()}`;
 
