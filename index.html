@@ -55,7 +55,15 @@
             <div class="flex justify-between items-center mb-6">
                 <h2 class="text-xl font-bold">App Customization</h2>
                 <button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-900"><i class="fas fa-times"></i></button>
-            </div>
+            <div class="mb-6">
+    <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Credit Limits</label>
+    <div class="flex gap-2 mb-2">
+        <select id="limitAccount" class="flex-1 border rounded-md px-3 py-2 text-sm bg-gray-50"></select>
+        <input type="number" id="limitAmount" placeholder="₹ Limit Amount" class="flex-1 border rounded-md px-3 py-2 text-sm">
+        <button onclick="saveLimit()" class="bg-indigo-600 text-white px-4 rounded-md"><i class="fas fa-check"></i></button>
+    </div>
+    <div id="limitList" class="flex flex-wrap gap-2 text-sm"></div>
+</div>
 
             <div class="mb-6">
                 <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Google Sheet Connection</label>
@@ -199,11 +207,12 @@
 
         // --- STATE ---
         let state = {
-            url: localStorage.getItem('sheet_api_url') || '',
-            accounts: JSON.parse(localStorage.getItem('my_accounts')) || DEFAULT_ACCOUNTS,
-            categories: JSON.parse(localStorage.getItem('my_categories')) || DEFAULT_CATS,
-            transactions: []
-        };
+    url: localStorage.getItem('sheet_api_url') || '',
+    accounts: JSON.parse(localStorage.getItem('my_accounts')) || DEFAULT_ACCOUNTS,
+    categories: JSON.parse(localStorage.getItem('my_categories')) || DEFAULT_CATS,
+    cc_limits: JSON.parse(localStorage.getItem('my_cc_limits')) || {},
+    transactions: []
+};
         let chartInstance = null;
 
         // --- INIT ---
@@ -244,7 +253,13 @@
             const accSelect = document.getElementById('accountSelect');
             const toAccSelect = document.getElementById('toAccountSelect');
             const catSelect = document.getElementById('categorySelect');
-            
+            const limitSelect = document.getElementById('limitAccount');
+if (limitSelect) {
+    limitSelect.innerHTML = '';
+    state.accounts.forEach(acc => {
+        if(acc.toLowerCase().includes('credit')) limitSelect.add(new Option(acc, acc));
+    });
+}            
             accSelect.innerHTML = ''; toAccSelect.innerHTML = ''; catSelect.innerHTML = '';
 
             state.accounts.forEach(acc => {
@@ -280,9 +295,34 @@
             render();
         }
 
+        function saveLimit() {
+    const acc = document.getElementById('limitAccount').value;
+    const amt = parseFloat(document.getElementById('limitAmount').value);
+    if(!acc || isNaN(amt)) return;
+    
+    state.cc_limits[acc] = amt;
+    localStorage.setItem('my_cc_limits', JSON.stringify(state.cc_limits));
+    document.getElementById('limitAmount').value = '';
+    renderSettingsLists();
+    render();
+}
+
+function removeLimit(acc) {
+    delete state.cc_limits[acc];
+    localStorage.setItem('my_cc_limits', JSON.stringify(state.cc_limits));
+    renderSettingsLists();
+    render();
+}
+        
         function renderSettingsLists() {
             const accList = document.getElementById('settingsAccountList');
             const catList = document.getElementById('settingsCatList');
+            const limitList = document.getElementById('limitList');
+if (limitList) {
+    limitList.innerHTML = Object.entries(state.cc_limits).map(([acc, limit]) => 
+        `<span class="bg-gray-100 px-2 py-1 rounded flex items-center gap-2">${acc}: ₹${limit.toLocaleString()} <button onclick="removeLimit('${acc}')" class="text-red-500 hover:text-red-700">&times;</button></span>`
+    ).join('');
+}
             
             accList.innerHTML = state.accounts.map(a => 
                 `<span class="bg-gray-100 px-2 py-1 rounded text-sm flex items-center gap-2">${a} <button onclick="deleteItem('accounts', '${a}')" class="text-red-500 hover:text-red-700">&times;</button></span>`
@@ -432,7 +472,7 @@ Object.keys(balances).forEach(acc => {
         if (balances[acc] < 0) cc_due += Math.abs(balances[acc]);
         
         // Calculate available limit for this specific card
-        const limit = CC_LIMITS[acc] || 0;
+        const limit = state.cc_limits[acc] || 0;
         if (limit > 0) {
             available_credit += limit - (balances[acc] < 0 ? Math.abs(balances[acc]) : 0);
         }
